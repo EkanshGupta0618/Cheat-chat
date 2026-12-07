@@ -19,6 +19,11 @@ app.whenReady().then(async () => {
     // Initialize storage (checks version, resets if needed)
     storage.initializeStorage();
 
+    // Hide the Dock icon on macOS (equivalent of skipTaskbar on Windows)
+    if (process.platform === 'darwin' && app.dock) {
+        app.dock.hide();
+    }
+
     // Trigger screen recording permission prompt on macOS if not already granted
     if (process.platform === 'darwin') {
         const { desktopCapturer } = require('electron');

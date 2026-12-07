@@ -7,6 +7,10 @@ module.exports = {
         extraResource: ['./src/assets/SystemAudioDump'],
         name: 'Cheat Chat Master',
         icon: 'src/assets/logo',
+        // macOS: run as an agent app so no Dock icon / app-switcher entry appears
+        extendInfo: {
+            LSUIElement: true,
+        },
         // use `security find-identity -v -p codesigning` to find your identity
         // for macos signing
         // also fuck apple
