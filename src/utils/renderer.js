@@ -173,6 +173,15 @@ async function initializeOpenAi(profile = 'interview') {
     return success;
 }
 
+async function initializeGroq(profile = 'interview') {
+    const prefs = await storage.getPreferences();
+    const model = prefs.groqModel || 'qwen/qwen3.8-27b';
+    const transcriptionModel = prefs.groqTranscriptionModel || 'whisper-large-v3-turbo';
+    const success = await ipcRenderer.invoke('initialize-groq', model, transcriptionModel, profile, prefs.customPrompt || '');
+    cheatChatMaster.setStatus(success ? 'Groq Live' : 'error');
+    return success;
+}
+
 async function cancelLocalInitialization() {
     return ipcRenderer.invoke('cancel-local-initialization');
 }
@@ -1108,6 +1117,7 @@ const cheatChatMaster = {
     initializeCloud,
     initializeLocal,
     initializeOpenAi,
+    initializeGroq,
     cancelLocalInitialization,
     startCapture,
     stopCapture,

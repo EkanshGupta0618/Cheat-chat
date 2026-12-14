@@ -3,6 +3,7 @@ const { sendToRenderer, initializeNewSession, saveConversationTurn } = require('
 const { getCredentials } = require('../storage');
 
 const OPENAI_BASE_URL = 'https://api.openai.com/v1';
+const GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
 const SAMPLE_RATE = 24000;
 
 let apiKey = null;
@@ -11,6 +12,8 @@ let transcriptionModel = null;
 let conversationHistory = [];
 let currentSystemPrompt = null;
 let isOpenAiActive = false;
+let providerName = 'OpenAI';
+let baseUrl = OPENAI_BASE_URL;
 
 let isSpeaking = false;
 let speechBuffers = [];
@@ -103,14 +106,14 @@ async function transcribeAudio(pcm16Buffer) {
     formData.append('model', transcriptionModel);
     formData.append('response_format', 'json');
 
-    const response = await fetch(`${OPENAI_BASE_URL}/audio/transcriptions`, {
+    const response = await fetch(`${baseUrl}/audio/transcriptions`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}` },
         body: formData,
     });
 
     if (!response.ok) {
-        throw new Error(`OpenAI transcription failed (HTTP ${response.status}): ${await readErrorMessage(response)}`);
+        throw new Error(`${providerName} transcription failed (HTTP ${response.status}): ${await readErrorMessage(response)}`);
     }
 
     const result = await response.json();
@@ -142,7 +145,7 @@ async function handleSpeechEnd(audioData) {
         await sendToChat(transcription);
     } catch (error) {
         console.error('[OpenAI] Error:', error);
-        sendToRenderer('update-status', 'OpenAI error: ' + error.message);
+        sendToRenderer('update-status', `${providerName} error: ` + error.message);
     }
 }
 
@@ -175,7 +178,7 @@ async function readStreamingResponse(response, onText) {
 }
 
 async function requestChat(messages, onText) {
-    const response = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
+    const response = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -190,7 +193,7 @@ async function requestChat(messages, onText) {
     });
 
     if (!response.ok || !response.body) {
-        throw new Error(`OpenAI returned HTTP ${response.status}: ${await readErrorMessage(response)}`);
+        throw new Error(`${providerName} returned HTTP ${response.status}: ${await readErrorMessage(response)}`);
     }
 
     return readStreamingResponse(response, onText);
@@ -225,24 +228,36 @@ async function sendToChat(text) {
     return streamReply(messages, text);
 }
 
-async function initializeOpenAiSession(model, sttModel, profile, customPrompt) {
-    console.log('[OpenAI] Initializing session:', { model, sttModel, profile });
+async function initializeOpenAiSession(model, sttModel, profile, customPrompt, provider = 'openai') {
+    providerName = provider === 'groq' ? 'Groq' : 'OpenAI';
+    baseUrl = provider === 'groq' ? GROQ_BASE_URL : OPENAI_BASE_URL;
+    console.log(`[${providerName}] Initializing session:`, { model, sttModel, profile });
     sendToRenderer('session-initializing', true);
 
     try {
         closeOpenAiSession();
 
-        apiKey = (getCredentials().openaiKey || '').trim();
+        const credentials = getCredentials();
+        apiKey = ((provider === 'groq' ? credentials.groqKey : credentials.openaiKey) || '').trim();
         if (!apiKey) {
-            throw new Error('No OpenAI API key configured');
+            throw new Error(`No ${providerName} API key configured`);
         }
 
         // Verify the key and model before starting capture
-        const response = await fetch(`${OPENAI_BASE_URL}/models/${encodeURIComponent(model)}`, {
+        // Groq model IDs contain a slash. Check the model list rather than
+        // encoding that slash into the path of /models/{model}.
+        const modelsUrl = provider === 'groq' ? `${baseUrl}/models` : `${baseUrl}/models/${encodeURIComponent(model)}`;
+        const response = await fetch(modelsUrl, {
             headers: { Authorization: `Bearer ${apiKey}` },
         });
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}: ${await readErrorMessage(response)}`);
+        }
+        if (provider === 'groq') {
+            const availableModels = await response.json();
+            if (!availableModels.data?.some(availableModel => availableModel.id === model)) {
+                throw new Error(`Model "${model}" is not available to this Groq API key. Check the model ID and project access.`);
+            }
         }
 
         chatModel = model;
@@ -257,13 +272,13 @@ async function initializeOpenAiSession(model, sttModel, profile, customPrompt) {
         initializeNewSession(profile, customPrompt);
         isOpenAiActive = true;
         sendToRenderer('session-initializing', false);
-        sendToRenderer('update-status', 'OpenAI ready - Listening...');
+        sendToRenderer('update-status', `${providerName} ready - Listening...`);
         return true;
     } catch (error) {
-        console.error('[OpenAI] Initialization error:', error);
+        console.error(`[${providerName}] Initialization error:`, error);
         closeOpenAiSession();
         sendToRenderer('session-initializing', false);
-        sendToRenderer('update-status', 'OpenAI error: ' + error.message);
+        sendToRenderer('update-status', `${providerName} error: ` + error.message);
         return false;
     }
 }
@@ -284,6 +299,10 @@ function closeOpenAiSession() {
     speechFrameCount = 0;
     conversationHistory = [];
     currentSystemPrompt = null;
+}
+
+function initializeGroqSession(model, sttModel, profile, customPrompt) {
+    return initializeOpenAiSession(model, sttModel, profile, customPrompt, 'groq');
 }
 
 async function sendOpenAiText(text) {
@@ -324,13 +343,14 @@ async function sendOpenAiImage(base64Data, prompt) {
         return { success: true, text: fullText, model: chatModel };
     } catch (error) {
         console.error('[OpenAI] Image error:', error);
-        sendToRenderer('update-status', 'OpenAI image error: ' + error.message);
+        sendToRenderer('update-status', `${providerName} image error: ` + error.message);
         return { success: false, error: error.message };
     }
 }
 
 module.exports = {
     initializeOpenAiSession,
+    initializeGroqSession,
     processOpenAiAudio,
     closeOpenAiSession,
     sendOpenAiText,

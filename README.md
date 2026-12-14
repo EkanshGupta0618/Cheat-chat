@@ -12,7 +12,7 @@ A real-time AI assistant for video calls, interviews, presentations and meetings
 
 ## Features
 
-- **Live AI help** with Google Gemini (default) or OpenAI
+- **Live AI help** with Google Gemini (default), OpenAI, or Groq
 - **Screen and audio capture**, so answers match what you see and hear
 - **Profiles** for Interview, Sales Call, Meeting, Presentation, Negotiation and Exam
 - **Custom instructions**: add your CV, job description or notes so answers fit your situation
@@ -40,7 +40,7 @@ npm start
 ### First use
 
 1. Finish the short welcome screens.
-2. Paste your Gemini API key on the main screen. To use OpenAI instead, click **Use OpenAI** and paste that key.
+2. Paste your Gemini API key on the main screen. Choose **Use OpenAI** or **Use Groq** to configure those providers.
 3. Pick a profile and language, and add any custom instructions.
 4. Click **Start Session** (or press `Ctrl+Enter`).
 5. Move the window to a good spot. Answers appear as the conversation happens.
@@ -82,7 +82,7 @@ Everything stays on your computer, in this folder:
 
 It holds your settings, shortcuts, API keys (`credentials.json`) and session history (`history/`). To remove everything, use **Settings → Delete all data**, or delete the folder.
 
-Your screen images, audio and messages are sent to the AI provider you chose (Google or OpenAI) to produce answers.
+Your screen images, audio and messages are sent to the AI provider you chose (Google, OpenAI, or Groq) to produce answers.
 
 ## Building installers
 
