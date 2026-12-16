@@ -20,7 +20,7 @@ function createWindow(sendToRenderer, geminiSessionRef) {
         frame: false,
         transparent: true,
         hasShadow: false,
-        alwaysOnTop: process.platform === 'win32',
+        alwaysOnTop: true,
         webPreferences: {
             nodeIntegration: true,
             contextIsolation: false, // TODO: change to true
@@ -55,10 +55,19 @@ function createWindow(sendToRenderer, geminiSessionRef) {
     );
 
     mainWindow.setContentProtection(true);
-    if (process.platform === 'win32') {
-        mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-        mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
-    }
+    keepOnTop(mainWindow);
+
+    // Re-assert top-most whenever another app takes focus or the window is shown again.
+    // Windows (and some fullscreen apps on macOS) can silently drop the top-most state.
+    mainWindow.on('blur', () => keepOnTop(mainWindow));
+    mainWindow.on('show', () => keepOnTop(mainWindow));
+    const onTopTimer = setInterval(() => {
+        if (mainWindow.isDestroyed()) return;
+        if (mainWindow.isVisible() && !mainWindow.isMinimized() && !mainWindow.isAlwaysOnTop()) {
+            keepOnTop(mainWindow);
+        }
+    }, 1000);
+    mainWindow.on('closed', () => clearInterval(onTopTimer));
 
     // Hide from Windows taskbar
     if (process.platform === 'win32') {
@@ -99,6 +108,16 @@ function createWindow(sendToRenderer, geminiSessionRef) {
     setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef);
 
     return mainWindow;
+}
+
+function keepOnTop(mainWindow) {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+    // skipTransformProcessType avoids macOS briefly re-showing the Dock icon (app runs as an accessory/UI element)
+    mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+    if (mainWindow.isVisible()) {
+        mainWindow.moveTop();
+    }
 }
 
 function getDefaultKeybinds() {
@@ -309,10 +328,8 @@ function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef) {
         if (!mainWindow.isDestroyed()) {
             const isLiveMode = view === 'assistant';
 
-            if (process.platform !== 'win32') {
-                mainWindow.setAlwaysOnTop(isLiveMode);
-                mainWindow.setVisibleOnAllWorkspaces(isLiveMode, { visibleOnFullScreen: isLiveMode });
-            }
+            // Stay on top in every view on all platforms
+            keepOnTop(mainWindow);
 
             if (!isLiveMode) {
                 mainWindow.setIgnoreMouseEvents(false);

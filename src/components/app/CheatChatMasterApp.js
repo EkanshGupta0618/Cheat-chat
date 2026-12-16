@@ -660,6 +660,13 @@ export class CheatChatMasterApp extends LitElement {
                 }
                 return;
             }
+        } else if (providerMode === 'groq') {
+            const success = await cheatChatMaster.initializeGroq(this.selectedProfile);
+            if (!success) {
+                const mainView = this.shadowRoot.querySelector('main-view');
+                if (mainView && mainView.triggerApiKeyError) mainView.triggerApiKeyError();
+                return;
+            }
         } else if (providerMode === 'local') {
             const success = await cheatChatMaster.initializeLocal(this.selectedProfile);
             if (!success) {
